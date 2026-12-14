@@ -33,100 +33,96 @@ table.t{border-collapse:collapse;margin:6px 0}table.t td,table.t th{border:1px s
 .warn{background:#fff4e6;color:#d9480f;border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:12px}
 .err{background:#fff5f5;color:var(--red);border-radius:10px;padding:14px;text-align:center}
 .who{display:flex;justify-content:space-between;align-items:center}.who a{font-size:13px;color:#888}
+.mol{margin-left:auto;padding:7px 14px;font-size:14px;border:1.5px solid #ced4da;background:#fff;border-radius:999px;color:#666}
+.mol.on{background:#868e96;border-color:#868e96;color:#fff;font-weight:700}
+.q input{padding:9px 12px}.q input:disabled{background:#f1f3f5}
+.sendbox{background:#fff;border-radius:14px;padding:16px;margin-top:16px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.05)}.sendbox .big{margin-top:8px}
 </style></head><body><div class="wrap" id="app">불러오는 중…</div>
 <script>
-// ───── 설정 (서버 연결할 때 여기만 채우면 돼요) ─────
-const SUPA_URL = '';   // 예: https://xxxx.supabase.co
-const SUPA_KEY = '';   // Supabase anon public key
+// ───── 설정 (학원크루와 같은 Supabase) ─────
+const SUPA_URL = 'https://qbempbldglsplueoaasu.supabase.co';
+const SUPA_KEY = 'sb_publishable_SGlGTgma8qrGR2BfrMnSww_Xsz0STvj';   // ← 학원관리.html 안 SUPA={url,key} 의 key(공개 키)를 여기에 붙여 넣기
 const ACADEMY  = '장재원 수학학원';
 // ─────────────────────────────────────────────
-const KINDS=['유사1','유사2','쌍둥이1','쌍둥이2','쌍둥이3'];
-const B64='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const P=new URLSearchParams(location.search);
-const BOOK=P.get('b')||'', Q=P.get('q')||'', TITLE=P.get('t')||'';
-let KEYS=[], DATA={}, ANS={}, ME=null;
-const LS={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-
-function decode(q){const out=[];for(let i=0;i+3<=q.length;i+=3){let n=0;for(const c of q.slice(i,i+3))n=n*64+B64.indexOf(c);out.push(String(Math.floor(n/5)).padStart(4,'0')+'-'+KINDS[n%5]);}return out;}
-const isMC=k=>DATA[k]&&DATA[k].c&&DATA[k].c.length>0;
+const BOOK=P.get('b')||'';
 const CIR='①②③④⑤';
-function norm(s){return String(s||'').replace(/\s+/g,'').replace(/[−–]/g,'-');}
-function intAns(a){return /^-?\d+$/.test(norm(a));}
-
-async function load(){
-  KEYS=decode(Q);
-  if(!KEYS.length){$('#app').innerHTML=`<div class="err">시험지 QR이 아니에요.<br>시험지 머리의 QR을 다시 찍어 주세요.</div>`;return;}
-  const chunks=[...new Set(KEYS.map(k=>k.slice(0,2)))];
-  try{for(const c of chunks){const r=await fetch(`data/${c}.json`);if(!r.ok)throw 0;Object.assign(DATA,await r.json());}}
-  catch(e){$('#app').innerHTML=`<div class="err">문제 정보를 불러오지 못했어요.<br>인터넷 연결을 확인해 주세요.</div>`;return;}
-  if(KEYS.some(k=>!DATA[k])){$('#app').innerHTML=`<div class="err">이 시험지의 문제 정보가 없어요.<br>선생님께 말씀해 주세요.</div>`;return;}
-  ME=LS.get('qb_me');
-  const done=LS.get('qb_done_'+BOOK+Q);
-  if(done){ANS=done.ans;ME=done.me;return result(done);}
-  ME?answerView():login();
+let INFO=null, ANS=[], ME=null, BUSY=false;
+const LS={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+async function rpc(fn,args){
+  const r=await fetch(`${SUPA_URL}/rest/v1/rpc/${fn}`,{method:'POST',headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':'application/json'},body:JSON.stringify(args)});
+  if(!r.ok)throw new Error('서버 '+r.status);return r.json();
 }
-function head(){return `<div class="top"><div class="acad">${esc(ACADEMY)}</div><div class="ttl">${esc(TITLE||'시험지 답안 제출')}</div><div class="muted">${KEYS.length}문항</div></div>`;}
-function login(){
+function err(msg){$('#app').innerHTML=`<div class="err">${msg}</div>`;}
+async function load(){
+  if(!SUPA_KEY){err('아직 서버 설정이 안 됐어요.<br>선생님께 말씀해 주세요.');return;}
+  if(!BOOK){err('시험지 QR이 아니에요.<br>시험지 머리의 QR을 다시 찍어 주세요.');return;}
+  ME=LS.get('qb_me');
+  ME?start():login();
+}
+function head(){return `<div class="top"><div class="acad">${esc(ACADEMY)}</div><div class="ttl">${esc(INFO&&INFO.title||'시험지 답안 제출')}</div>${INFO?`<div class="muted">${INFO.n}문항</div>`:''}</div>`;}
+function login(msg){
   $('#app').innerHTML=head()+`<div class="top"><b>처음 한 번만 적어 주세요</b><div class="muted" style="margin:4px 0 10px">이 폰에 저장돼서 다음엔 다시 안 적어도 돼요.</div>
-  <input id="nm" placeholder="이름" style="margin-bottom:8px"><input id="ph" placeholder="휴대폰 번호 끝 4자리" inputmode="numeric" maxlength="4">
-  <button class="big" style="margin-top:12px" onclick="doLogin()">들어가기</button></div>`;
+  ${msg?`<div class="warn">${esc(msg)}</div>`:''}
+  <input id="nm" placeholder="이름" value="${esc(ME&&ME.name||'')}" style="margin-bottom:8px"><input id="ph" placeholder="휴대폰 번호 끝 4자리" inputmode="numeric" maxlength="4">
+  <button class="big" style="margin-top:12px" onclick="doLogin()">들어가기</button>
+  <div class="muted" style="margin-top:8px">학생 번호가 없으면 엄마·아빠 번호 끝 4자리도 돼요.</div></div>`;
 }
 function doLogin(){const n=$('#nm').value.trim(),p=$('#ph').value.trim();
   if(!n){alert('이름을 적어 주세요.');return;}if(!/^\d{4}$/.test(p)){alert('번호 끝 4자리를 숫자로 적어 주세요.');return;}
-  ME={name:n,ph:p};LS.set('qb_me',ME);answerView();}
-function logout(){if(!confirm('다른 학생으로 바꿀까요?'))return;localStorage.removeItem('qb_me');ME=null;login();}
+  ME={name:n,ph:p};start(true);}
+async function start(fresh){
+  $('#app').innerHTML=head()+`<div class="top muted">확인하는 중…</div>`;
+  let r;try{r=await rpc('qb_start',{p_book:BOOK,p_name:ME.name,p_ph:ME.ph});}catch(e){err('서버에 연결하지 못했어요.<br>인터넷 연결을 확인하고 다시 열어 주세요.');return;}
+  if(!r.ok){if(r.code==='nobook'){err(esc(r.msg));return;}LS.del('qb_me');return login(r.msg);}
+  LS.set('qb_me',ME);INFO=r;
+  if(r.done)return fetchResult();
+  ANS=LS.get('qb_draft_'+BOOK)||[];answerView();
+}
+function logout(){if(!confirm('다른 학생으로 바꿀까요?'))return;LS.del('qb_me');ME=null;INFO=null;login();}
 function answerView(){
-  const saved=LS.get('qb_draft_'+BOOK+Q);if(saved)ANS=saved;
-  let h=head()+`<div class="top who"><span><b>${esc(ME.name)}</b> <span class="muted">(${esc(ME.ph)})</span></span><a href="#" onclick="logout();return false">내가 아니에요</a></div>`;
-  if(!SUPA_URL)h+=`<div class="warn">⚠ 아직 연습용이에요. 제출하면 채점은 되지만 선생님께는 전송되지 않아요.</div>`;
-  KEYS.forEach((k,i)=>{
-    h+=`<div class="q"><div class="qh"><span class="qn">${i+1}</span>`;
-    if(isMC(k))h+=`</div><div class="ch">${[1,2,3,4,5].map(n=>`<button class="${ANS[i]==n?'on':''}" onclick="pick(${i},${n})">${CIR[n-1]}</button>`).join('')}</div>`;
-    else h+=`<input inputmode="${intAns(DATA[k].a)?'numeric':'text'}" placeholder="답 (숫자)" value="${esc(ANS[i]||'')}" oninput="typ(${i},this.value)"></div>`;
-    h+=`</div>`;});
-  h+=`<div class="bar"><div class="in"><span class="muted" id="cnt"></span><button class="big" style="flex:1" onclick="submit()">제출하기</button></div></div>`;
-  $('#app').innerHTML=h;cnt();
+  let h=head()+`<div class="top who"><span><b>${esc(ME.name)}</b></span><a href="#" onclick="logout();return false">내가 아니에요</a></div>`;
+  INFO.mc.forEach((mc,i)=>{const v=ANS[i];
+    h+=`<div class="q"><div class="qh"><span class="qn">${i+1}</span>${mc?'':`<input id="in${i}" inputmode="numeric" placeholder="답 (숫자)" value="${v&&v!=='?'?esc(v):''}" ${v==='?'?'disabled':''} oninput="typ(${i},this.value)" style="flex:1">`}
+      <button class="mol ${v==='?'?'on':''}" onclick="pick(${i},'?')">모름</button></div>
+      ${mc?`<div class="ch">${[1,2,3,4,5].map(n=>`<button class="${v==String(n)?'on':''}" onclick="pick(${i},'${n}')">${CIR[n-1]}</button>`).join('')}</div>`:''}</div>`;});
+  h+=`<div class="sendbox"><div class="muted" id="cnt"></div><button class="big" onclick="submit()">제출하기</button><div class="muted" style="margin-top:6px">제출하면 고칠 수 없어요.</div></div>`;
+  const y=window.scrollY;$('#app').innerHTML=h;window.scrollTo(0,y);cnt();
 }
-function pick(i,n){ANS[i]=ANS[i]==n?undefined:n;LS.set('qb_draft_'+BOOK+Q,ANS);answerView();}
-function typ(i,v){ANS[i]=v.trim()||undefined;LS.set('qb_draft_'+BOOK+Q,ANS);cnt();}
-function cnt(){const n=KEYS.filter((k,i)=>ANS[i]!==undefined&&ANS[i]!=='').length;$('#cnt').textContent=`${n}/${KEYS.length}`;}
-function grade(){
-  const marks=KEYS.map((k,i)=>{const a=DATA[k].a,u=ANS[i];if(u===undefined||u==='')return 0;
-    if(isMC(k))return CIR[u-1]===a?1:0;
-    if(intAns(a))return norm(u)===norm(a)?1:0;
-    return norm(u)===norm(a)?1:2;}); // 2 = 선생님 확인
-  return marks;
-}
+function pick(i,v){ANS[i]=ANS[i]===v?undefined:v;LS.set('qb_draft_'+BOOK,ANS);answerView();}
+function typ(i,v){ANS[i]=v.trim()||undefined;LS.set('qb_draft_'+BOOK,ANS);cnt();}
+function cnt(){const n=INFO.mc.filter((m,i)=>ANS[i]).length;$('#cnt').textContent=`${n} / ${INFO.n} 문제 답함`;}
 async function submit(){
-  const empty=KEYS.filter((k,i)=>ANS[i]===undefined||ANS[i]==='').length;
+  if(BUSY)return;
+  const empty=INFO.mc.filter((m,i)=>!ANS[i]).length;
   if(!confirm(empty?`${empty}문제를 비워 두었어요. 그래도 제출할까요?\n제출하면 고칠 수 없어요.`:'제출할까요? 제출하면 고칠 수 없어요.'))return;
-  const marks=grade(),o=marks.filter(m=>m===1).length;
-  const rec={me:ME,ans:ANS,marks,score:o,total:KEYS.length,time:Date.now(),sent:false};
-  if(SUPA_URL){
-    try{const r=await fetch(SUPA_URL+'/rest/v1/qb_submissions',{method:'POST',headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':'application/json','Prefer':'return=minimal'},
-      body:JSON.stringify({book_id:BOOK,q:Q,title:TITLE,student_name:ME.name,phone4:ME.ph,answers:KEYS.map((k,i)=>ANS[i]??null),marks,score:o,total:KEYS.length})});
-      if(!r.ok)throw new Error(r.status);rec.sent=true;}
-    catch(e){alert('전송에 실패했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.');return;}
-  }
-  LS.set('qb_done_'+BOOK+Q,rec);localStorage.removeItem('qb_draft_'+BOOK+Q);result(rec);
+  BUSY=true;fetchResult(INFO.mc.map((m,i)=>ANS[i]||''));
+}
+async function fetchResult(ans){
+  $('#app').innerHTML=head()+`<div class="top muted">${ans?'제출하는 중…':'결과를 불러오는 중…'}</div>`;
+  let r;try{r=await rpc('qb_submit_answers',{p_book:BOOK,p_name:ME.name,p_ph:ME.ph,p_ans:ans||[]});}
+  catch(e){BUSY=false;alert('전송에 실패했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.');return answerView();}
+  BUSY=false;if(!r.ok){err(esc(r.msg));return;}
+  LS.del('qb_draft_'+BOOK);result(r);
 }
 function md(s){if(typeof s!=='string')return '';
   if(s.startsWith('@@T')){try{const t=JSON.parse(s.slice(3));return `<table class="t">${t.cols?`<tr>${t.cols.map(c=>`<th>${esc(c)}</th>`).join('')}</tr>`:''}${(t.rows||[]).map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table>`;}catch(e){return ''}}
   return `<p>${esc(s)}</p>`;}
-function probHTML(k){const d=DATA[k];let h=(d.b||[]).map(md).join('');
+function probHTML(d){d=d||{};let h=(d.b||[]).map(md).join('');
   if(d.g&&d.g.length)h+=`<div class="bogi">${d.g.map((x,i)=>`<p>${'ㄱㄴㄷㄹㅁ'[i]}. ${esc(x)}</p>`).join('')}</div>`;
   if(d.c&&d.c.length)h+=`<div class="cl">${d.c.map((x,i)=>`<span>${CIR[i]} ${esc(x)}</span>`).join('')}</div>`;return h;}
-function result(rec){
-  const pend=rec.marks.filter(m=>m===2).length;
-  let h=head()+`<div class="top" style="text-align:center"><div class="muted">${esc(rec.me.name)} · ${new Date(rec.time).toLocaleString('ko-KR')}</div>
-  <div class="score">${Math.round(rec.score/rec.total*100)}점</div><div>${rec.score} / ${rec.total} 맞음${pend?` · <span style="color:#f08c00">${pend}문제 선생님 확인</span>`:''}</div>
-  <div class="muted" style="margin-top:6px">${rec.sent?'✅ 선생님께 제출됐어요':'연습용이라 선생님께는 전송되지 않았어요'}</div></div>`;
-  KEYS.forEach((k,i)=>{const m=rec.marks[i],d=DATA[k],u=rec.ans[i];
+function shown(u,mc){if(u==='?')return '모름';if(!u)return '(빈칸)';return mc&&/^[1-5]$/.test(u)?CIR[u-1]:u;}
+function result(r){
+  const pend=r.marks.filter(m=>m===2).length;
+  let h=head()+`<div class="top" style="text-align:center"><div class="muted">${esc(ME.name)} · ${new Date(r.time).toLocaleString('ko-KR')}</div>
+  <div class="score">${r.total?Math.round(r.score/r.total*100):0}점</div><div>${r.score} / ${r.total} 맞음${pend?` · <span style="color:#f08c00">${pend}문제 선생님 확인</span>`:''}</div>
+  <div class="muted" style="margin-top:6px">✅ 선생님께 제출됐어요</div></div>`;
+  r.items.forEach((it,i)=>{const m=r.marks[i],u=r.raw[i];
     h+=`<div class="q"><div class="qh"><span class="qn">${i+1}</span><span class="mk ${m===1?'o':m===2?'p':'x'}">${m===1?'O':m===2?'확인':'X'}</span>
-    <span class="ansl">내 답 <b>${u===undefined||u===''?'(빈칸)':esc(isMC(k)?CIR[u-1]:u)}</b> · 정답 <b>${esc(d.a)}</b></span>
-    <button class="solb" onclick="tog(${i})">풀이</button></div><div class="sol" id="s${i}"><div class="pb">${probHTML(k)}</div>${(d.s||[]).map(md).join('')}</div></div>`;});
+    <span class="ansl">내 답 <b>${esc(shown(u,it.mc))}</b> · 정답 <b>${esc(it.a||'')}</b></span>
+    <button class="solb" onclick="tog(${i})">풀이</button></div><div class="sol" id="s${i}"><div class="pb">${probHTML(it.d)}</div>${((it.d||{}).s||[]).map(md).join('')}</div></div>`;});
   $('#app').innerHTML=h;
 }
 function tog(i){const e=$('#s'+i);e.classList.toggle('open');if(e.classList.contains('open')&&!e.dataset.r&&window.renderMathInElement){renderMathInElement(e,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false});e.dataset.r=1;}}
