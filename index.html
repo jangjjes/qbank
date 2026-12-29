@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>답안 제출 · 장재원 수학학원</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<style>
+:root{--pri:#1c7ed6;--ok:#2b8a3e;--red:#e03131;--bg:#f4f6fa;--line:#e3e8ef}
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;background:var(--bg);color:#222;font-size:16px}
+.wrap{max-width:560px;margin:0 auto;padding:16px 14px 90px}
+.top{background:#fff;border-radius:16px;padding:16px;margin-bottom:12px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+.acad{color:var(--pri);font-weight:700;font-size:13px}.ttl{font-size:19px;font-weight:800;margin:4px 0}.muted{color:#888;font-size:13px}
+input{font-size:17px;padding:12px;border:1.5px solid var(--line);border-radius:10px;width:100%;outline:none}input:focus{border-color:var(--pri)}
+button{font-family:inherit;cursor:pointer}
+.big{width:100%;padding:14px;border:0;border-radius:12px;background:var(--pri);color:#fff;font-size:17px;font-weight:700}
+.big:disabled{background:#adb5bd}
+.q{background:#fff;border-radius:14px;padding:12px 14px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+.qh{display:flex;align-items:center;gap:8px;margin-bottom:8px}.qn{font-weight:800;font-size:17px;color:var(--pri);min-width:34px}
+.ch{display:flex;gap:6px}.ch button{flex:1;padding:11px 0;font-size:18px;border:1.5px solid var(--line);background:#fff;border-radius:10px}
+.ch button.on{background:var(--pri);border-color:var(--pri);color:#fff;font-weight:700}
+.bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 14px}
+.bar .in{max-width:560px;margin:0 auto;display:flex;gap:10px;align-items:center}
+.score{font-size:40px;font-weight:900;color:var(--pri)}
+.mk{font-weight:900;font-size:18px;width:26px;text-align:center}.mk.o{color:var(--ok)}.mk.x{color:var(--red)}.mk.p{color:#f08c00;font-size:13px;width:auto}
+.ansl{font-size:14px;color:#555}.ansl b{color:#222}
+.solb{margin-left:auto;font-size:13px;padding:5px 12px;border-radius:999px;border:1.5px solid var(--pri);color:var(--pri);background:#fff;font-weight:700}
+.sol{display:none;border-top:1px dashed var(--line);margin-top:10px;padding-top:10px;font-size:15px;line-height:1.7}
+.sol.open{display:block}.sol .pb{background:#f8f9fb;border-radius:8px;padding:8px 10px;margin-bottom:8px}
+.sol p{margin:3px 0}.bogi{border:1px solid #bbb;border-radius:6px;padding:6px 10px;margin:6px 0}
+.cl{display:flex;flex-wrap:wrap;gap:4px 14px;margin:4px 0}
+table.t{border-collapse:collapse;margin:6px 0}table.t td,table.t th{border:1px solid #999;padding:3px 8px;text-align:center}
+.warn{background:#fff4e6;color:#d9480f;border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:12px}
+.err{background:#fff5f5;color:var(--red);border-radius:10px;padding:14px;text-align:center}
+.who{display:flex;justify-content:space-between;align-items:center}.who a{font-size:13px;color:#888}
+.mol{margin-left:auto;padding:7px 14px;font-size:14px;border:1.5px solid #ced4da;background:#fff;border-radius:999px;color:#666}
+.mol.on{background:#868e96;border-color:#868e96;color:#fff;font-weight:700}
+.q input{padding:9px 12px}.q input:disabled{background:#f1f3f5}
+.sendbox{background:#fff;border-radius:14px;padding:16px;margin-top:16px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.05)}.sendbox .big{margin-top:8px}
+</style></head><body><div class="wrap" id="app">불러오는 중…</div>
+<script>
+// ───── 설정 (학원크루와 같은 Supabase) ─────
+const SUPA_URL = 'https://qbempbldglsplueoaasu.supabase.co';
+const SUPA_KEY = 'sb_publishable_SGlGTgma8qrGR2BfrMnSww_Xsz0STvj';   // ← 학원관리.html 안 SUPA={url,key} 의 key(공개 키)를 여기에 붙여 넣기
+const ACADEMY  = '장재원 수학학원';
+// ─────────────────────────────────────────────
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const P=new URLSearchParams(location.search);
+const BOOK=P.get('b')||'';
+const CIR='①②③④⑤';
+let INFO=null, ANS=[], ME=null, BUSY=false;
+const LS={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+async function rpc(fn,args){
+  const r=await fetch(`${SUPA_URL}/rest/v1/rpc/${fn}`,{method:'POST',headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':'application/json'},body:JSON.stringify(args)});
+  if(!r.ok)throw new Error('서버 '+r.status);return r.json();
+}
+function err(msg){$('#app').innerHTML=`<div class="err">${msg}</div>`;}
+async function load(){
+  if(!SUPA_KEY){err('아직 서버 설정이 안 됐어요.<br>선생님께 말씀해 주세요.');return;}
+  if(!BOOK){err('시험지 QR이 아니에요.<br>시험지 머리의 QR을 다시 찍어 주세요.');return;}
+  ME=LS.get('qb_me');
+  ME?start():login();
+}
+function head(){return `<div class="top"><div class="acad">${esc(ACADEMY)}</div><div class="ttl">${esc(INFO&&INFO.title||'시험지 답안 제출')}</div>${INFO?`<div class="muted">${INFO.n}문항</div>`:''}</div>`;}
+function login(msg){
+  $('#app').innerHTML=head()+`<div class="top"><b>처음 한 번만 적어 주세요</b><div class="muted" style="margin:4px 0 10px">이 폰에 저장돼서 다음엔 다시 안 적어도 돼요.</div>
+  ${msg?`<div class="warn">${esc(msg)}</div>`:''}
+  <input id="nm" placeholder="이름" value="${esc(ME&&ME.name||'')}" style="margin-bottom:8px"><input id="ph" placeholder="휴대폰 번호 끝 4자리" inputmode="numeric" maxlength="4">
+  <button class="big" style="margin-top:12px" onclick="doLogin()">들어가기</button>
+  <div class="muted" style="margin-top:8px">학생 번호가 없으면 엄마·아빠 번호 끝 4자리도 돼요.</div></div>`;
+}
+function doLogin(){const n=$('#nm').value.trim(),p=$('#ph').value.trim();
+  if(!n){alert('이름을 적어 주세요.');return;}if(!/^\d{4}$/.test(p)){alert('번호 끝 4자리를 숫자로 적어 주세요.');return;}
+  ME={name:n,ph:p};start(true);}
+async function start(fresh){
+  $('#app').innerHTML=head()+`<div class="top muted">확인하는 중…</div>`;
+  let r;try{r=await rpc('qb_start',{p_book:BOOK,p_name:ME.name,p_ph:ME.ph});}catch(e){err('서버에 연결하지 못했어요.<br>인터넷 연결을 확인하고 다시 열어 주세요.');return;}
+  if(!r.ok){if(r.code==='nobook'){err(esc(r.msg));return;}LS.del('qb_me');return login(r.msg);}
+  LS.set('qb_me',ME);INFO=r;
+  if(r.done)return fetchResult();
+  ANS=LS.get('qb_draft_'+BOOK)||[];answerView();
+}
+function logout(){if(!confirm('다른 학생으로 바꿀까요?'))return;LS.del('qb_me');ME=null;INFO=null;login();}
+function answerView(){
+  let h=head()+`<div class="top who"><span><b>${esc(ME.name)}</b></span><a href="#" onclick="logout();return false">내가 아니에요</a></div>`;
+  INFO.mc.forEach((mc,i)=>{const v=ANS[i];
+    h+=`<div class="q"><div class="qh"><span class="qn">${i+1}</span>${mc?'':`<input id="in${i}" inputmode="numeric" placeholder="답 (숫자)" value="${v&&v!=='?'?esc(v):''}" ${v==='?'?'disabled':''} oninput="typ(${i},this.value)" style="flex:1">`}
+      <button class="mol ${v==='?'?'on':''}" onclick="pick(${i},'?')">모름</button></div>
+      ${mc?`<div class="ch">${[1,2,3,4,5].map(n=>`<button class="${v==String(n)?'on':''}" onclick="pick(${i},'${n}')">${CIR[n-1]}</button>`).join('')}</div>`:''}</div>`;});
+  h+=`<div class="sendbox"><div class="muted" id="cnt"></div><button class="big" onclick="submit()">제출하기</button><div class="muted" style="margin-top:6px">제출하면 고칠 수 없어요.</div></div>`;
+  const y=window.scrollY;$('#app').innerHTML=h;window.scrollTo(0,y);cnt();
+}
+function pick(i,v){ANS[i]=ANS[i]===v?undefined:v;LS.set('qb_draft_'+BOOK,ANS);answerView();}
+function typ(i,v){ANS[i]=v.trim()||undefined;LS.set('qb_draft_'+BOOK,ANS);cnt();}
+function cnt(){const n=INFO.mc.filter((m,i)=>ANS[i]).length;$('#cnt').textContent=`${n} / ${INFO.n} 문제 답함`;}
+async function submit(){
+  if(BUSY)return;
+  const empty=INFO.mc.filter((m,i)=>!ANS[i]).length;
+  if(!confirm(empty?`${empty}문제를 비워 두었어요. 그래도 제출할까요?\n제출하면 고칠 수 없어요.`:'제출할까요? 제출하면 고칠 수 없어요.'))return;
+  BUSY=true;fetchResult(INFO.mc.map((m,i)=>ANS[i]||''));
+}
+async function fetchResult(ans){
+  $('#app').innerHTML=head()+`<div class="top muted">${ans?'제출하는 중…':'결과를 불러오는 중…'}</div>`;
+  let r;try{r=await rpc('qb_submit_answers',{p_book:BOOK,p_name:ME.name,p_ph:ME.ph,p_ans:ans||[]});}
+  catch(e){BUSY=false;alert('전송에 실패했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.');return answerView();}
+  BUSY=false;if(!r.ok){err(esc(r.msg));return;}
+  LS.del('qb_draft_'+BOOK);result(r);
+}
+function md(s){if(typeof s!=='string')return '';
+  if(s.startsWith('@@T')){try{const t=JSON.parse(s.slice(3));return `<table class="t">${t.cols?`<tr>${t.cols.map(c=>`<th>${esc(c)}</th>`).join('')}</tr>`:''}${(t.rows||[]).map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table>`;}catch(e){return ''}}
+  return `<p>${esc(s)}</p>`;}
+function probHTML(d){d=d||{};let h=(d.b||[]).map(md).join('');
+  if(d.g&&d.g.length)h+=`<div class="bogi">${d.g.map((x,i)=>`<p>${'ㄱㄴㄷㄹㅁ'[i]}. ${esc(x)}</p>`).join('')}</div>`;
+  if(d.c&&d.c.length)h+=`<div class="cl">${d.c.map((x,i)=>`<span>${CIR[i]} ${esc(x)}</span>`).join('')}</div>`;return h;}
+function shown(u,mc){if(u==='?')return '모름';if(!u)return '(빈칸)';return mc&&/^[1-5]$/.test(u)?CIR[u-1]:u;}
+function result(r){
+  const pend=r.marks.filter(m=>m===2).length;
+  let h=head()+`<div class="top" style="text-align:center"><div class="muted">${esc(ME.name)} · ${new Date(r.time).toLocaleString('ko-KR')}</div>
+  <div class="score">${r.total?Math.round(r.score/r.total*100):0}점</div><div>${r.score} / ${r.total} 맞음${pend?` · <span style="color:#f08c00">${pend}문제 선생님 확인</span>`:''}</div>
+  <div class="muted" style="margin-top:6px">✅ 선생님께 제출됐어요</div></div>`;
+  r.items.forEach((it,i)=>{const m=r.marks[i],u=r.raw[i];
+    h+=`<div class="q"><div class="qh"><span class="qn">${i+1}</span><span class="mk ${m===1?'o':m===2?'p':'x'}">${m===1?'O':m===2?'확인':'X'}</span>
+    <span class="ansl">내 답 <b>${esc(shown(u,it.mc))}</b> · 정답 <b>${esc(it.a||'')}</b></span>
+    <button class="solb" onclick="tog(${i})">풀이</button></div><div class="sol" id="s${i}"><div class="pb">${probHTML(it.d)}</div>${((it.d||{}).s||[]).map(md).join('')}</div></div>`;});
+  $('#app').innerHTML=h;
+}
+function tog(i){const e=$('#s'+i);e.classList.toggle('open');if(e.classList.contains('open')&&!e.dataset.r&&window.renderMathInElement){renderMathInElement(e,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false});e.dataset.r=1;}}
+window.addEventListener('load',load);
+</script></body></html>
