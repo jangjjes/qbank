@@ -48,7 +48,7 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const P=new URLSearchParams(location.search);
 const BOOK=P.get('b')||'';
-const CIR='①②③④⑤';
+const CIR='①②③④⑤', TX=/^tb/.test(BOOK); // tb… = 교재 시험지 (분수·식 답이 있어 글자판)
 let INFO=null, ANS=[], ME=null, BUSY=false;
 const LS={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
 async function rpc(fn,args){
@@ -83,9 +83,9 @@ async function start(fresh){
 }
 function logout(){if(!confirm('다른 학생으로 바꿀까요?'))return;LS.del('qb_me');ME=null;INFO=null;login();}
 function answerView(){
-  let h=head()+`<div class="top who"><span><b>${esc(ME.name)}</b></span><a href="#" onclick="logout();return false">내가 아니에요</a></div>`;
+  let h=head()+`<div class="top who"><span><b>${esc(ME.name)}</b></span><a href="#" onclick="logout();return false">내가 아니에요</a></div>${TX?'<div class="top muted">단위는 빼고 숫자만 적어요. 분수는 2/3처럼, 답이 여러 개면 작은 번호부터 붙여 적어요 (②, ⑤ → 25).</div>':''}`;
   INFO.mc.forEach((mc,i)=>{const v=ANS[i];
-    h+=`<div class="q"><div class="qh"><span class="qn">${i+1}</span>${mc?'':`<input id="in${i}" inputmode="numeric" placeholder="답 (숫자)" value="${v&&v!=='?'?esc(v):''}" ${v==='?'?'disabled':''} oninput="typ(${i},this.value)" style="flex:1">`}
+    h+=`<div class="q"><div class="qh"><span class="qn">${i+1}</span>${mc?'':`<input id="in${i}" inputmode="${TX?'text':'numeric'}" autocomplete="off" placeholder="${TX?'답 적기':'답 (숫자)'}" value="${v&&v!=='?'?esc(v):''}" ${v==='?'?'disabled':''} oninput="typ(${i},this.value)" style="flex:1">`}
       <button class="mol ${v==='?'?'on':''}" onclick="pick(${i},'?')">모름</button></div>
       ${mc?`<div class="ch">${[1,2,3,4,5].map(n=>`<button class="${v==String(n)?'on':''}" onclick="pick(${i},'${n}')">${CIR[n-1]}</button>`).join('')}</div>`:''}</div>`;});
   h+=`<div class="sendbox"><div class="muted" id="cnt"></div><button class="big" onclick="submit()">제출하기</button><div class="muted" style="margin-top:6px">제출하면 고칠 수 없어요.</div></div>`;
